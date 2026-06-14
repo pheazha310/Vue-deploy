@@ -8,6 +8,7 @@ createApp({
 
     const products = ref([]);
     const categories = ref([]);
+    const activeView = ref("products");
     const loading = ref(false);
     const saving = ref(false);
     const deletingId = ref(null);
@@ -29,6 +30,15 @@ createApp({
       imageFile: null,
       imagePreview: "",
     });
+
+    const categoryForm = reactive({
+      id: null,
+      name: "",
+      description: "",
+      is_active: true,
+    });
+
+    const editingCategoryId = ref(null);
 
     const stats = computed(() => {
       const list = products.value;
@@ -56,6 +66,57 @@ createApp({
         return matchesQuery && matchesCategory;
       });
     });
+
+    const lowStockProducts = computed(() =>
+      [...products.value]
+        .filter((item) => Number(item.stock || 0) <= 5)
+        .slice(0, 4)
+    );
+
+    const recentProducts = computed(() =>
+      [...products.value].slice().sort((a, b) => b.id - a.id).slice(0, 5)
+    );
+
+    const sortedProducts = computed(() =>
+      [...products.value].slice().sort((a, b) => Number(b.id) - Number(a.id))
+    );
+
+    const categorySummaries = computed(() =>
+      categories.value.map((category) => {
+        const categoryProducts = products.value.filter(
+          (product) => String(product.category_id) === String(category.id)
+        );
+
+        return {
+          ...category,
+          productCount: categoryProducts.length,
+          stockCount: categoryProducts.reduce(
+            (sum, item) => sum + Number(item.stock || 0),
+            0
+          ),
+        };
+      })
+    );
+
+    const sortedCategories = computed(() =>
+      [...categories.value].slice().sort((a, b) => Number(b.id) - Number(a.id))
+    );
+
+    const productPanelTitle = computed(() =>
+      form.id ? "Edit product" : "Create product"
+    );
+
+    const productSubmitText = computed(() =>
+      form.id ? "Update product" : "Create product"
+    );
+
+    const categoryPanelTitle = computed(() =>
+      editingCategoryId.value ? "Edit category" : "Create category"
+    );
+
+    const categorySubmitText = computed(() =>
+      editingCategoryId.value ? "Update category" : "Create category"
+    );
 
     function setNotice(kind, text) {
       message.value = kind === "success" ? text : "";
@@ -87,8 +148,27 @@ createApp({
       form.imagePreview = "";
     }
 
+    function resetCategoryForm() {
+      editingCategoryId.value = null;
+      categoryForm.name = "";
+      categoryForm.description = "";
+      categoryForm.is_active = true;
+    }
+
     function startNewProduct() {
+      activeView.value = "products";
       resetForm();
+      clearNotice();
+    }
+
+    function startNewCategory() {
+      activeView.value = "categories";
+      resetCategoryForm();
+      clearNotice();
+    }
+
+    function setView(view) {
+      activeView.value = view;
       clearNotice();
     }
 
@@ -191,6 +271,16 @@ createApp({
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
+    function editCategory(category) {
+      clearNotice();
+      editingCategoryId.value = category.id;
+      categoryForm.name = category.name || "";
+      categoryForm.description = category.description || "";
+      categoryForm.is_active = Boolean(category.is_active);
+      activeView.value = "categories";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
     function buildFormData() {
       const payload = new FormData();
       payload.append("category_id", String(form.category_id));
@@ -235,6 +325,44 @@ createApp({
       }
     }
 
+    async function submitCategory() {
+      saving.value = true;
+      clearNotice();
+
+      const payload = {
+        name: categoryForm.name,
+        description: categoryForm.description,
+        is_active: categoryForm.is_active,
+      };
+
+      try {
+        const endpoint = editingCategoryId.value
+          ? `${apiBase.value}/categories/${editingCategoryId.value}`
+          : `${apiBase.value}/categories`;
+
+        const method = editingCategoryId.value ? "PUT" : "POST";
+
+        await requestJson(endpoint, {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+
+        setNotice(
+          "success",
+          editingCategoryId.value ? "Category updated successfully." : "Category created successfully."
+        );
+        resetCategoryForm();
+        await loadCategories();
+      } catch (err) {
+        setNotice("error", err.message || "Could not save the category.");
+      } finally {
+        saving.value = false;
+      }
+    }
+
     async function deleteProduct(product) {
       const confirmed = window.confirm(`Delete ${product.name}? This cannot be undone.`);
       if (!confirmed) return;
@@ -255,6 +383,31 @@ createApp({
       }
     }
 
+    async function deleteCategory(category) {
+      const confirmed = window.confirm(`Delete ${category.name}? This cannot be undone.`);
+      if (!confirmed) return;
+
+      deletingId.value = category.id;
+      clearNotice();
+
+      try {
+        await requestJson(`${apiBase.value}/categories/${category.id}`, {
+          method: "DELETE",
+        });
+        setNotice("success", "Category deleted successfully.");
+
+        if (editingCategoryId.value === category.id) {
+          resetCategoryForm();
+        }
+
+        await Promise.all([loadCategories(), loadProducts()]);
+      } catch (err) {
+        setNotice("error", err.message || "Could not delete the category.");
+      } finally {
+        deletingId.value = null;
+      }
+    }
+
     onMounted(() => {
       resetForm();
       reloadAll();
@@ -265,6 +418,7 @@ createApp({
       apiBase,
       products,
       categories,
+      activeView,
       loading,
       saving,
       deletingId,
@@ -272,18 +426,35 @@ createApp({
       error,
       filters,
       form,
+      categoryForm,
+      editingCategoryId,
       stats,
       filteredProducts,
+      sortedProducts,
+      sortedCategories,
+      lowStockProducts,
+      recentProducts,
+      categorySummaries,
+      productPanelTitle,
+      productSubmitText,
+      categoryPanelTitle,
+      categorySubmitText,
       formatCurrency,
       reloadAll,
       applyApiBase,
       startNewProduct,
+      startNewCategory,
+      setView,
       resetForm,
+      resetCategoryForm,
       handleImage,
       clearImage,
       editProduct,
+      editCategory,
       submitProduct,
+      submitCategory,
       deleteProduct,
+      deleteCategory,
     };
   },
 }).mount("#app");
