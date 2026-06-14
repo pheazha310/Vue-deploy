@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Product Studio</title>
+    <meta
+      name="description"
+      content="Vue.js frontend for the Laravel Product API."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <div class="backdrop backdrop-a"></div>
+      <div class="backdrop backdrop-b"></div>
+
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Vue frontend repo</p>
+          <h1>Product Studio</h1>
+          <p class="lede">
+            A separate Vue.js UI for the Laravel Product API. Manage products,
+            categories, images, and stock from one workspace.
+          </p>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="ghost-btn" @click="reloadAll" :disabled="loading">
+            {{ loading ? "Refreshing..." : "Refresh data" }}
+          </button>
+          <button class="primary-btn" @click="startNewProduct">
+            New product
+          </button>
+        </div>
+      </header>
+
+      <main class="shell">
+        <section class="hero panel">
+          <div class="hero-copy">
+            <p class="eyebrow">API connected dashboard</p>
+            <h2>Sharp, separate frontend. Same backend API.</h2>
+            <p>
+              This UI runs in its own repo and talks to your Laravel API over
+              CORS. It supports create, update, delete, image upload, and live
+              filtering.
+            </p>
+
+            <div class="hero-meta">
+              <label class="api-field">
+                <span>API base URL</span>
+                <input
+                  v-model.trim="apiBaseInput"
+                  type="url"
+                  placeholder="http://127.0.0.1:8000/api"
+                />
+              </label>
+              <div class="hero-buttons">
+                <button class="primary-btn" @click="applyApiBase">
+                  Save URL
+                </button>
+                <button class="ghost-btn" @click="reloadAll">
+                  Sync now
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <article class="stat-card">
+              <span>Total products</span>
+              <strong>{{ stats.totalProducts }}</strong>
+            </article>
+            <article class="stat-card">
+              <span>Active products</span>
+              <strong>{{ stats.activeProducts }}</strong>
+            </article>
+            <article class="stat-card">
+              <span>Categories</span>
+              <strong>{{ stats.categories }}</strong>
+            </article>
+            <article class="stat-card">
+              <span>Total stock</span>
+              <strong>{{ stats.totalStock }}</strong>
+            </article>
+          </div>
+        </section>
+
+        <section class="content-grid">
+          <article class="panel explorer">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Product catalog</p>
+                <h3>Browse and filter</h3>
+              </div>
+              <div class="panel-tools">
+                <input
+                  v-model.trim="filters.search"
+                  type="search"
+                  placeholder="Search by name or category"
+                />
+                <select v-model="filters.categoryId">
+                  <option value="all">All categories</option>
+                  <option
+                    v-for="category in categories"
+                    :key="category.id"
+                    :value="String(category.id)"
+                  >
+                    {{ category.name }}
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div class="category-strip" v-if="categories.length">
+              <button
+                class="chip"
+                :class="{ active: filters.categoryId === 'all' }"
+                @click="filters.categoryId = 'all'"
+              >
+                All
+              </button>
+              <button
+                v-for="category in categories"
+                :key="category.id"
+                class="chip"
+                :class="{ active: filters.categoryId === String(category.id) }"
+                @click="filters.categoryId = String(category.id)"
+              >
+                {{ category.name }}
+              </button>
+            </div>
+
+            <div v-if="error" class="notice error">{{ error }}</div>
+            <div v-if="message" class="notice success">{{ message }}</div>
+
+            <div v-if="loading && !products.length" class="empty-state">
+              Loading product catalog...
+            </div>
+
+            <div v-else-if="!filteredProducts.length" class="empty-state">
+              No products match the current filter.
+            </div>
+
+            <div class="product-grid" v-else>
+              <article
+                class="product-card"
+                v-for="product in filteredProducts"
+                :key="product.id"
+              >
+                <div class="product-image">
+                  <img
+                    v-if="product.image_url"
+                    :src="product.image_url"
+                    :alt="product.name"
+                  />
+                  <div v-else class="image-placeholder">
+                    {{ product.name.slice(0, 1).toUpperCase() }}
+                  </div>
+                </div>
+
+                <div class="product-body">
+                  <div class="product-row">
+                    <h4>{{ product.name }}</h4>
+                    <span
+                      class="status"
+                      :class="product.is_active ? 'on' : 'off'"
+                    >
+                      {{ product.is_active ? "Active" : "Hidden" }}
+                    </span>
+                  </div>
+
+                  <p class="category-name">
+                    {{ product.category ? product.category.name : "No category" }}
+                  </p>
+
+                  <div class="product-meta">
+                    <div>
+                      <span>Price</span>
+                      <strong>{{ formatCurrency(product.price) }}</strong>
+                    </div>
+                    <div>
+                      <span>Stock</span>
+                      <strong>{{ product.stock }}</strong>
+                    </div>
+                  </div>
+
+                  <div class="card-actions">
+                    <button class="ghost-btn small" @click="editProduct(product)">
+                      Edit
+                    </button>
+                    <button
+                      class="danger-btn small"
+                      @click="deleteProduct(product)"
+                      :disabled="deletingId === product.id"
+                    >
+                      {{ deletingId === product.id ? "Deleting..." : "Delete" }}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </article>
+
+          <aside class="panel editor">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">
+                  {{ form.id ? "Edit mode" : "Create mode" }}
+                </p>
+                <h3>{{ form.id ? "Update product" : "Add product" }}</h3>
+              </div>
+              <button class="ghost-btn" @click="resetForm">Clear</button>
+            </div>
+
+            <form class="editor-form" @submit.prevent="submitProduct">
+              <label>
+                <span>Name</span>
+                <input v-model.trim="form.name" type="text" required maxlength="255" />
+              </label>
+
+              <div class="two-col">
+                <label>
+                  <span>Category</span>
+                  <select v-model="form.category_id" required>
+                    <option disabled value="">Select category</option>
+                    <option
+                      v-for="category in categories"
+                      :key="category.id"
+                      :value="String(category.id)"
+                    >
+                      {{ category.name }}
+                    </option>
+                  </select>
+                </label>
+
+                <label>
+                  <span>Stock</span>
+                  <input v-model.number="form.stock" type="number" min="0" required />
+                </label>
+              </div>
+
+              <div class="two-col">
+                <label>
+                  <span>Price</span>
+                  <input
+                    v-model.number="form.price"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                  />
+                </label>
+
+                <label>
+                  <span>Status</span>
+                  <select v-model="form.is_active">
+                    <option :value="true">Active</option>
+                    <option :value="false">Hidden</option>
+                  </select>
+                </label>
+              </div>
+
+              <label>
+                <span>Image</span>
+                <input type="file" accept="image/*" @change="handleImage" />
+              </label>
+
+              <div class="preview" v-if="form.imagePreview">
+                <img :src="form.imagePreview" alt="Preview" />
+                <button
+                  v-if="form.imageFile || form.imagePreview"
+                  type="button"
+                  class="chip preview-chip"
+                  @click="clearImage"
+                >
+                  Remove image
+                </button>
+              </div>
+
+              <button class="primary-btn submit-btn" type="submit" :disabled="saving">
+                {{ saving ? "Saving..." : form.id ? "Update product" : "Create product" }}
+              </button>
+            </form>
+          </aside>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

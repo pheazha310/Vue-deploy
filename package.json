@@ -1,0 +1,9 @@
+{
+  "name": "product-studio-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "php -S 127.0.0.1:4173 -t .",
+    "serve": "php -S 127.0.0.1:4173 -t ."
+  }
+}
